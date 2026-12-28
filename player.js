@@ -56,7 +56,7 @@ function render(want=null){
    $('hero').innerHTML='<div class="intro"><div class="mono">Compare voices / '+filter+'</div><h1>'+esc(events[filter][0])+'</h1><p>'+esc(events[filter][1])+'</p></div>'
   }else{
    let choices=allowed(voice).map(k=>{let a=c.scenes[k];return [k,a.map+' / '+a.profile]});
-   $('hero').innerHTML='<div class="intro"><div class="mono">'+esc(c.group)+' / '+esc(voice)+'</div><h1>'+esc(c.name)+'</h1><p>'+esc(c.bio)+'</p><div class="controls bar spread"><select id="scene" aria-label="Map and profile">'+options(choices,scene)+'</select><button id="first">'+icon('play',16)+'Play selection</button></div></div>'
+   $('hero').innerHTML='<div class="intro"><div class="mono">'+esc(c.group)+' / '+esc(voice)+'</div><h1>'+esc(c.name)+'</h1><p>'+esc(c.bio)+'</p><div class="controls bar spread"><select id="scene" aria-label="Map and profile">'+options(choices,scene)+'</select><button id="first">'+icon('play',16)+'Play first take</button></div></div>'
   }
   for(let [v,js] of (compare?selection:[[voice,[scene]]]))for(let k of js){
    const sc=voices[v].scenes[k];
@@ -66,7 +66,7 @@ function render(want=null){
     if(rows.length)html+=block(v,k,e,rows)
    }
   }
-  $('nlines').textContent=items.length+' takes';
+  $('nlines').textContent=items.length+(items.length===1?' take':' takes');
   if(variant==='C')$('note').textContent='Extra reactions for acute stress. Use sparingly when the character loses composure.';
   if($('first'))$('first').disabled=!items.length;
  }
@@ -103,6 +103,7 @@ function reset(){filter='';variant='';compare=false;$('query').value='';$('group
 function jump(v,k){reset();voice=v;scene=k;nav(true);$('hero').scrollIntoView({block:'start'})}
 function deep(){
  let hash=new URLSearchParams(location.hash.slice(1)),id=Number(hash.get('clip'));
+ if(hash.has('stress')){reset();$('group').value='High stress';compare=true;filter='FALL';variant='C';nav(true);return true}
  if(!hash.has('clip')||!clips[id])return false;
  for(let v of ids)for(let k of voices[v].scenes.keys()){
   let x=voices[v].scenes[k];
