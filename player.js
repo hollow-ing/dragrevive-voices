@@ -5,17 +5,31 @@ const glyph={play:'M8 5v14l11-7z',pause:'M6 5h4v14H6zM14 5h4v14h-4z',prev:'M5 5h
 function icon(name,size=18){let solid=!['share','down'].includes(name);return '<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="'+(solid?'currentColor':'none')+'" stroke="currentColor" stroke-width="'+(solid?1:2)+'" stroke-linejoin="round" stroke-linecap="round"><path d="'+glyph[name]+'"/></svg>'}
 $('prev').innerHTML=icon('prev',20);$('next').innerHTML=icon('next',20);
 $('total').innerHTML='<b>'+ids.length+'</b> voices　 /　 <b>'+Object.keys(clips).length.toLocaleString('en-US')+'</b> recordings　 /　 English';
-let voice='ValleyAmosVoll',scene=0,compare=false,filter='',variant='',selection=[],items=[],active=-1,timer=null,notice=null;
+let voice=voices.FarmElaine?'FarmElaine':ids[0],scene=0,compare=false,filter='',variant='',selection=[],items=[],active=-1,timer=null,notice=null;
 const audio=new Audio();audio.preload='none';
 const fmt=n=>n.toFixed(1)+'s';
 const options=(opts,value)=>opts.map(([v,l])=>'<option value="'+esc(v)+'"'+(v===value?' selected':'')+'>'+esc(l)+'</option>').join('');
-const spot=['ValleyAmosVoll','DormsNathalie','GasSuspect_02','SinsSuspect_02','IslandBlackSentinel01'];
+const spot=['FarmElaine','ValleyAmosVoll','TowerMLO_01','ClubSuspectMale_1','SinsSuspect_02'];
+const revised=()=>$('group').value==='V5 revisions';
+function revisions(){reset();$('group').value='V5 revisions';nav(true)}
+function historyOf(t){
+ clearTimeout(timer);audio.pause();
+ $('abTitle').textContent=voices[t.v].name+' / '+events[t.e][0]+' / '+t.ab;
+ $('newText').textContent=clips[t.i][0];$('current').src=clips[t.i][2];
+ $('oldText').textContent=library.previous[t.i][0];$('old').src=library.previous[t.i][2];
+ $('ab').showModal()
+}
+$('dismiss').onclick=()=>$('ab').close();
+$('ab').onclose=()=>{$('current').pause();$('old').pause()};
+$('current').onplay=()=>$('old').pause();$('old').onplay=()=>$('current').pause();
+
 function popup(t){clearTimeout(notice);$('toast').textContent=t;notice=setTimeout(()=>$('toast').textContent='',2400)}
 function allowed(v){
  let c=voices[v],g=$('group').value,q=$('query').value.toLowerCase().trim();
  if((g==='Core'||g==='Extended')&&c.group!==g)return [];
  return c.scenes.map((x,i)=>i).filter(i=>{
   const x=c.scenes[i];
+  if(revised()&&!Object.values(x.events).flat().some(t=>library.previous[t[0]]))return false;
   if(g==='High stress'&&!Object.values(x.events).flat().some(t=>t[1]==='C'))return false;
   if(g==='Hostage scenes'&&!x.events.HELD)return false;
   return [v,c.name,x.map,x.key,x.profile,x.archetype].join(' ').toLowerCase().includes(q)
@@ -37,13 +51,13 @@ function block(v,k,e,rows){
  return '<article><div class="event"><div class="bar spread">'+top+'</div>'+(compare?'':'<p>'+esc(z[1])+'</p>')+'</div>'+rows.map(([i,ab,label])=>{
   let t=clips[i],key=items.length;
   items.push({v,k,e,i,ab});
-  return '<div class="row" data-key="'+key+'"><button aria-label="Play take '+ab+'" class="play">'+icon('play')+'</button><div><div class="words">'+esc(t[0])+'</div><div class="details"><b>Take '+ab+'</b>· '+fmt(t[1])+(label?'<span class="badge '+(ab==='C'?'stress':'')+'">'+esc(label)+'</span>':'')+'</div></div><div class="actions bar"><button class="share" title="Copy link to this recording" aria-label="Copy link to this recording">'+icon('share')+'</button><a title="Download audio" aria-label="Download audio" class="down" href="'+esc(t[2])+'" download="'+v+'_'+e+'_'+ab+'_'+i+'.'+t[2].split('.').pop()+'">'+icon('down')+'</a></div></div>'
+  return '<div class="row" data-key="'+key+'"><button aria-label="Play take '+ab+'" class="play">'+icon('play')+'</button><div><div class="words">'+esc(t[0])+'</div><div class="details"><b>Take '+ab+'</b>· '+fmt(t[1])+(label?'<span class="badge '+(ab==='C'?'stress':'')+'">'+esc(label)+'</span>':'')+(library.previous[i]?'<span class="badge rev">V5</span><button class="link history">Compare V4</button>':'')+'</div>'+(library.gates[i]?'<div class="gate"><b>Only if</b> · '+esc(library.gates[i])+'</div>':'')+'</div><div class="actions bar"><button class="share" title="Copy link to this recording" aria-label="Copy link to this recording">'+icon('share')+'</button><a title="Download audio" aria-label="Download audio" class="down" href="'+esc(t[2])+'" download="'+v+'_'+e+'_'+ab+'_'+i+'.'+t[2].split('.').pop()+'">'+icon('down')+'</a></div></div>'
  }).join('')+'</article>'
 }
 function render(want=null){
  clearTimeout(timer);audio.pause();audio.removeAttribute('src');audio.load();items=[];active=-1;
  $('single').classList.toggle('active',!compare);$('compare').classList.toggle('active',compare);
- $('quick').innerHTML='<span class="muted">Spotlight</span>'+spot.filter(v=>voices[v]).map(v=>'<button data-spot="'+v+'" class="'+(!compare&&voice===v?'active':'')+'">'+esc(voices[v].name)+'</button>').join('')+'<button data-stress="yes">High stress</button>';
+ $('quick').innerHTML='<span class="muted">Spotlight</span>'+spot.filter(v=>voices[v]).map(v=>'<button data-spot="'+v+'" class="'+(!compare&&voice===v?'active':'')+'">'+esc(voices[v].name)+'</button>').join('')+'<button data-revised="yes" class="'+(revised()?'active':'')+'">V5 revisions · '+Object.keys(library.previous).length+'</button><button data-stress="yes">High stress</button>';
  $('filters').classList.toggle('hidden',!selection.length);
  $('hero').innerHTML='';$('note').textContent='';let html='';
  if(selection.length){
@@ -62,7 +76,7 @@ function render(want=null){
    const sc=voices[v].scenes[k];
    for(let e of Object.keys(events)){
     if(filter&&filter!==e&&filter!==events[e][2])continue;
-    const rows=(sc.events[e]||[]).filter(r=>!variant||r[1]===variant);
+    const rows=(sc.events[e]||[]).filter(r=>(!revised()||library.previous[r[0]])&&(!variant||r[1]===variant));
     if(rows.length)html+=block(v,k,e,rows)
    }
   }
@@ -103,13 +117,14 @@ function reset(){filter='';variant='';compare=false;$('query').value='';$('group
 function jump(v,k){reset();voice=v;scene=k;nav(true);$('hero').scrollIntoView({block:'start'})}
 function deep(){
  let hash=new URLSearchParams(location.hash.slice(1)),id=Number(hash.get('clip'));
+ if(hash.has('revised')&&(!hash.has('clip')||!library.previous[id])){revisions();return true}
  if(hash.has('stress')){reset();$('group').value='High stress';compare=true;filter='FALL';variant='C';nav(true);return true}
  if(!hash.has('clip')||!clips[id])return false;
  for(let v of ids)for(let k of voices[v].scenes.keys()){
   let x=voices[v].scenes[k];
   if(hash.get('map')&&hash.get('map')!==x.key)continue;
   if(Object.values(x.events).flat().some(t=>t[0]===id)){
-   reset();voice=v;scene=k;nav(true);let key=items.findIndex(y=>y.i===id);choose(key,false,false);
+   reset();if(hash.has('revised'))$('group').value='V5 revisions';voice=v;scene=k;nav(true);let key=items.findIndex(y=>y.i===id);choose(key,false,false);
    requestAnimationFrame(()=>document.querySelector('.chosen')?.scrollIntoView({block:'center'}));return true
   }
  }
@@ -132,12 +147,13 @@ $('hero').onchange=e=>{if(e.target.id==='scene'){scene=Number(e.target.value);re
 $('hero').onclick=e=>{if(e.target.closest('#first'))choose(0,true,false)};
 $('people').onclick=e=>{const b=e.target.closest('[data-voice]');if(!b)return;let v=b.dataset.voice;voice=v;scene=allowed(v)[0];compare=false;nav();if(innerWidth<=730)$('hero').scrollIntoView()};
 $('reset').onclick=()=>{reset();nav(true)};
-$('quick').onclick=e=>{let b=e.target.closest('button');if(!b)return;if(b.dataset.spot)jump(b.dataset.spot,0);else{reset();$('group').value='High stress';compare=true;filter='FALL';variant='C';nav(true)}};
+$('quick').onclick=e=>{let b=e.target.closest('button');if(!b)return;if(b.dataset.revised)revisions();else if(b.dataset.spot)jump(b.dataset.spot,0);else{reset();$('group').value='High stress';compare=true;filter='FALL';variant='C';nav(true)}};
 $('body').onclick=e=>{
  const p=e.target.closest('[data-person]');if(p){let [v,k]=p.dataset.person.split('/');jump(v,+k);return}
  if(e.target.closest('#clear')){$('reset').click();return}
  let r=e.target.closest('.row');if(!r||e.target.closest('a'))return;
  let k=+r.dataset.key;
+ if(e.target.closest('.history')){historyOf(items[k]);return}
  if(e.target.closest('.share')){share(k);return}
  if(k===active)toggle();else choose(k)
 };
@@ -146,8 +162,8 @@ $('auto').onchange=()=>clearTimeout(timer);
 $('seek').oninput=()=>{if(active>=0){if(audio.readyState===0)audio.preload='metadata';audio.currentTime=Number($('seek').value)*clips[items[active].i][1]/1000}};
 for(let e of ['play','pause','loadedmetadata'])audio.addEventListener(e,ui);
 audio.ontimeupdate=()=>{const cur=items[active];if(!cur)return;const d=clips[cur.i][1];$('time').textContent=fmt(audio.currentTime)+' / '+fmt(d);$('seek').value=1000*audio.currentTime/d};
-audio.onended=()=>{ui();if($('auto').checked&&active+1<items.length)timer=setTimeout(()=>choose(active+1,true,true),390)};
-window.addEventListener('keydown',e=>{if(e.code==='Space'&&!/INPUT|BUTTON|SELECT|A|SUMMARY/.test(e.target.tagName)){e.preventDefault();toggle()}});
+audio.onended=()=>{ui();if(!$('ab').open&&$('auto').checked&&active+1<items.length)timer=setTimeout(()=>choose(active+1,true,true),390)};
+window.addEventListener('keydown',e=>{if(!$('ab').open&&e.code==='Space'&&!/INPUT|BUTTON|SELECT|A|SUMMARY/.test(e.target.tagName)){e.preventDefault();toggle()}});
 window.addEventListener('hashchange',deep);
 if(!deep())nav(true);
 
